@@ -1,0 +1,9 @@
+.terraform/
+*.tfstate*
+*.tgz
+blobs/
+samples/*.json
+!samples/scene_sample.json
+__pycache__/
+*.py[cod]
+.env
