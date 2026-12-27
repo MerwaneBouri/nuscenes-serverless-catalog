@@ -1,0 +1,11 @@
+output "metadata_bucket_name" {
+  value = aws_s3_bucket.metadata.bucket
+}
+
+output "dynamodb_table_name" {
+  value = aws_dynamodb_table.catalog.name
+}
+
+output "ingest_lambda_name" {
+  value = aws_lambda_function.ingest.function_name
+}

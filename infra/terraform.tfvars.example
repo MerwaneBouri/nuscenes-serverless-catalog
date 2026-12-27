@@ -1,0 +1,4 @@
+aws_region           = "eu-north-1"
+project_name         = "nuscenes-catalog-v0"
+metadata_bucket_name = "replace-with-unique-nuscenes-meta-bucket"
+table_name           = "nuscenes-metadata-v0"

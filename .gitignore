@@ -1,9 +1,13 @@
 .terraform/
+.terraform.lock.hcl
 *.tfstate*
 *.tgz
 blobs/
-samples/*.json
-!samples/scene_sample.json
+samples/v1.0-mini/*.json
+!samples/v1.0-mini/scene_sample.json
+!samples/v1.0-mini/log_sample.json
 __pycache__/
 *.py[cod]
 .env
+terraform.tfvars
+*.zip
