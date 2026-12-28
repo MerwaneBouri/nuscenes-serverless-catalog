@@ -9,3 +9,6 @@ output "dynamodb_table_name" {
 output "ingest_lambda_name" {
   value = aws_lambda_function.ingest.function_name
 }
+output "api_endpoint" {
+  value = aws_apigatewayv2_api.catalog.api_endpoint
+}

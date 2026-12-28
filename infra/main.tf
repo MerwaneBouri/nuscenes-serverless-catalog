@@ -141,3 +141,105 @@ resource "aws_s3_bucket_notification" "metadata_upload" {
 
   depends_on = [aws_lambda_permission.allow_s3]
 }
+
+# --- Query Lambda Packaging ---
+data "archive_file" "query_zip" {
+  type        = "zip"
+  source_file = "${path.module}/../lambdas/query/handler.py"
+  output_path = "${path.module}/query_lambda.zip"
+}
+
+# --- Query IAM Role (read-only on table + GSI1) ---
+resource "aws_iam_role" "query_lambda" {
+  name = "${var.project_name}-query-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRole"
+        Effect = "Allow"
+        Principal = {
+          Service = "lambda.amazonaws.com"
+        }
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "query_lambda" {
+  name = "${var.project_name}-query-policy"
+  role = aws_iam_role.query_lambda.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["dynamodb:Query"]
+        Resource = [
+          aws_dynamodb_table.catalog.arn,
+          "${aws_dynamodb_table.catalog.arn}/index/GSI1"
+        ]
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "logs:CreateLogGroup",
+          "logs:CreateLogStream",
+          "logs:PutLogEvents"
+        ]
+        Resource = "arn:aws:logs:${var.aws_region}:*:*"
+      }
+    ]
+  })
+}
+
+# --- Query Lambda Function ---
+resource "aws_lambda_function" "query" {
+  function_name    = "${var.project_name}-query"
+  role             = aws_iam_role.query_lambda.arn
+  handler          = "handler.lambda_handler"
+  runtime          = "python3.12"
+  filename         = data.archive_file.query_zip.output_path
+  source_code_hash = data.archive_file.query_zip.output_base64sha256
+
+  environment {
+    variables = {
+      TABLE_NAME = aws_dynamodb_table.catalog.name
+    }
+  }
+}
+
+# --- HTTP API (API Gateway v2) ---
+resource "aws_apigatewayv2_api" "catalog" {
+  name          = "${var.project_name}-http-api"
+  protocol_type = "HTTP"
+}
+
+resource "aws_apigatewayv2_integration" "query_scenes" {
+  api_id                 = aws_apigatewayv2_api.catalog.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.query.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "get_scenes_by_log" {
+  api_id    = aws_apigatewayv2_api.catalog.id
+  route_key = "GET /logs/{log_token}/scenes"
+  target    = "integrations/${aws_apigatewayv2_integration.query_scenes.id}"
+}
+
+resource "aws_apigatewayv2_stage" "default" {
+  api_id      = aws_apigatewayv2_api.catalog.id
+  name        = "$default"
+  auto_deploy = true
+}
+
+resource "aws_lambda_permission" "allow_apigw_query" {
+  statement_id  = "AllowExecutionFromAPIGateway"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.query.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.catalog.execution_arn}/*/*"
+}
