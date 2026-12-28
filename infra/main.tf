@@ -243,3 +243,91 @@ resource "aws_lambda_permission" "allow_apigw_query" {
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.catalog.execution_arn}/*/*"
 }
+
+# --- Get Scene Lambda Packaging ---
+data "archive_file" "get_scene_zip" {
+  type        = "zip"
+  source_file = "${path.module}/../lambdas/get_scene/handler.py"
+  output_path = "${path.module}/get_scene_lambda.zip"
+}
+
+# --- Get Scene IAM Role (GetItem only) ---
+resource "aws_iam_role" "get_scene_lambda" {
+  name = "${var.project_name}-get-scene-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRole"
+        Effect = "Allow"
+        Principal = {
+          Service = "lambda.amazonaws.com"
+        }
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "get_scene_lambda" {
+  name = "${var.project_name}-get-scene-policy"
+  role = aws_iam_role.get_scene_lambda.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["dynamodb:GetItem"]
+        Resource = aws_dynamodb_table.catalog.arn
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "logs:CreateLogGroup",
+          "logs:CreateLogStream",
+          "logs:PutLogEvents"
+        ]
+        Resource = "arn:aws:logs:${var.aws_region}:*:*"
+      }
+    ]
+  })
+}
+
+# --- Get Scene Lambda Function ---
+resource "aws_lambda_function" "get_scene" {
+  function_name    = "${var.project_name}-get-scene"
+  role             = aws_iam_role.get_scene_lambda.arn
+  handler          = "handler.lambda_handler"
+  runtime          = "python3.12"
+  filename         = data.archive_file.get_scene_zip.output_path
+  source_code_hash = data.archive_file.get_scene_zip.output_base64sha256
+
+  environment {
+    variables = {
+      TABLE_NAME = aws_dynamodb_table.catalog.name
+    }
+  }
+}
+
+# --- Route HTTP API ---
+resource "aws_apigatewayv2_integration" "get_scene" {
+  api_id                 = aws_apigatewayv2_api.catalog.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.get_scene.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "get_scene" {
+  api_id    = aws_apigatewayv2_api.catalog.id
+  route_key = "GET /scenes/{token}"
+  target    = "integrations/${aws_apigatewayv2_integration.get_scene.id}"
+}
+
+resource "aws_lambda_permission" "allow_apigw_get_scene" {
+  statement_id  = "AllowExecutionFromAPIGatewayGetScene"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.get_scene.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.catalog.execution_arn}/*/*"
+}
