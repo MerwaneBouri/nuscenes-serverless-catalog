@@ -68,6 +68,33 @@ Designed query-first before defining DynamoDB keys:
 └── samples/          # Lightweight JSON sample (no raw dataset blobs)
 ```
 
+## Infrastructure Hygiene & Terraform State
+
+Terraform state is stored remotely in an Amazon S3 bucket (`eu-north-1`) with versioning, encryption, public-access blocking, and native lockfile state locking (`use_lockfile = true`) enabled, avoiding local state drift and concurrent `apply` collisions.
+
+### Bootstrap & Verification Commands
+
+```bash
+REGION="eu-north-1"
+ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+STATE_BUCKET="nuscenes-tfstate-${ACCOUNT_ID}-${REGION}"
+
+# Verify versioning, encryption, and public access block
+aws s3api get-bucket-versioning --bucket "$STATE_BUCKET"
+aws s3api get-bucket-encryption --bucket "$STATE_BUCKET"
+aws s3api get-public-access-block --bucket "$STATE_BUCKET"
+
+# Migrate / re-initialize remote backend and verify state
+terraform -chdir=infra init -migrate-state -reconfigure
+terraform -chdir=infra state list
+aws s3 ls "s3://${STATE_BUCKET}/nuscenes-catalog/"
+```
+
+### API Throttling & Known Limits
+
+- HTTP API `$default` stage configured with `throttling_rate_limit = 10` and `throttling_burst_limit = 20` (`429` observed during burst testing).
+- Note: `503` responses were also observed during a high-parallelism burst test (`-P25`); Lambda concurrency/load tuning is out of scope for V0 hygiene and left uninvestigated for now.
+
 ## Status
 
 - **V0:** Repo setup, access patterns, DynamoDB key schema, and minimal `scene.json` ingestion (`S3 -> Lambda -> DynamoDB`).

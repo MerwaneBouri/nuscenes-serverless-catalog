@@ -175,8 +175,8 @@ resource "aws_iam_role_policy" "query_lambda" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
-        Action   = ["dynamodb:Query"]
+        Effect = "Allow"
+        Action = ["dynamodb:Query"]
         Resource = [
           aws_dynamodb_table.catalog.arn,
           "${aws_dynamodb_table.catalog.arn}/index/GSI1"
@@ -217,6 +217,7 @@ resource "aws_apigatewayv2_api" "catalog" {
   protocol_type = "HTTP"
 }
 
+
 resource "aws_apigatewayv2_integration" "query_scenes" {
   api_id                 = aws_apigatewayv2_api.catalog.id
   integration_type       = "AWS_PROXY"
@@ -234,6 +235,11 @@ resource "aws_apigatewayv2_stage" "default" {
   api_id      = aws_apigatewayv2_api.catalog.id
   name        = "$default"
   auto_deploy = true
+
+  default_route_settings {
+    throttling_burst_limit = 20
+    throttling_rate_limit  = 10
+  }
 }
 
 resource "aws_lambda_permission" "allow_apigw_query" {
