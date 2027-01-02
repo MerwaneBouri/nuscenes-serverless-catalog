@@ -12,3 +12,7 @@ output "ingest_lambda_name" {
 output "api_endpoint" {
   value = aws_apigatewayv2_api.catalog.api_endpoint
 }
+
+output "api_base_url" {
+  value = aws_apigatewayv2_api.catalog.api_endpoint
+}

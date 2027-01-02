@@ -12,3 +12,5 @@ __pycache__/
 terraform.tfvars
 *.zip
 cmd.txt
+v1.0-mini
+config.json

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>nuScenes Catalog V1</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; background: #0f1115; color: #e6e8ec; }
+    input { width: 100%; padding: 0.6rem; margin-bottom: 1rem; border-radius: 6px; border: 1px solid #333; background: #181b22; color: #fff; }
+    .scene { border: 1px solid #2a2f3a; border-radius: 8px; padding: 0.8rem 1rem; margin-bottom: 0.7rem; background: #151820; }
+    .meta { color: #9aa3b2; font-size: 0.85rem; }
+    button { margin-top: 0.5rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>nuScenes Catalog (V1)</h1>
+  <input id="search" type="search" placeholder="Filtrer par nom, token ou description..." />
+  <div id="status">Chargement...</div>
+  <div id="list"></div>
+  <button id="more" hidden>Charger plus</button>
+
+  <script>
+    let apiBaseUrl = null;
+    let nextToken = null;
+    let allScenes = [];
+
+    function render() {
+      const q = document.getElementById("search").value.trim().toLowerCase();
+      const filtered = allScenes.filter(s =>
+        `${s.name ?? ""} ${s.scene_token ?? ""} ${s.description ?? ""}`.toLowerCase().includes(q)
+      );
+      document.getElementById("list").innerHTML = filtered.map(s => `
+        <div class="scene">
+          <strong>${s.name ?? "Sans nom"}</strong> <span class="meta">(${s.scene_token})</span>
+          <p>${s.description ?? ""}</p>
+          <div class="meta">log: ${s.log_token ?? "-"}</div>
+          ${s.first_cam_front_url
+            ? `<img src="${s.first_cam_front_url}" alt="${s.name ?? "CAM_FRONT"}" loading="lazy" style="width:100%;max-height:220px;object-fit:cover;border-radius:6px;margin-top:0.5rem;" />`
+            : `<div class="meta">No CAM_FRONT yet</div>`
+          }
+        </div>
+      `).join("");
+    }
+
+    async function loadScenes(cursor = null) {
+      const status = document.getElementById("status");
+      status.textContent = "Chargement...";
+      const url = new URL(`${apiBaseUrl}/scenes?limit=20`);
+      if (cursor) url.searchParams.set("next_token", cursor);
+
+      const res = await fetch(url);
+      if (!res.ok) {
+        status.textContent = `Erreur HTTP ${res.status}`;
+        return;
+      }
+      const data = await res.json();
+      allScenes = allScenes.concat(data.items || []);
+      nextToken = data.next_token || null;
+      document.getElementById("more").hidden = !nextToken;
+      status.textContent = `${allScenes.length} scène(s) chargée(s)`;
+      render();
+    }
+
+    async function initialize() {
+      const status = document.getElementById("status");
+
+      try {
+        const response = await fetch("./config.json");
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        const config = await response.json();
+        if (typeof config.apiBaseUrl !== "string" || !config.apiBaseUrl.trim()) {
+          throw new Error("apiBaseUrl absent de config.json");
+        }
+        apiBaseUrl = config.apiBaseUrl;
+      } catch (error) {
+        status.textContent = `Erreur de configuration : ${error instanceof Error ? error.message : String(error)}`;
+        return;
+      }
+
+      document.getElementById("search").addEventListener("input", render);
+      document.getElementById("more").addEventListener("click", () => loadScenes(nextToken));
+      loadScenes();
+    }
+
+    initialize();
+  </script>
+</body>
+</html>
