@@ -149,7 +149,7 @@ data "archive_file" "query_zip" {
   output_path = "${path.module}/query_lambda.zip"
 }
 
-# --- Query IAM Role (read-only on table + GSI1) ---
+# --- Query IAM Role (read-only on table + GSI1, plus Scan for GET /scenes) ---
 resource "aws_iam_role" "query_lambda" {
   name = "${var.project_name}-query-role"
 
@@ -176,7 +176,10 @@ resource "aws_iam_role_policy" "query_lambda" {
     Statement = [
       {
         Effect = "Allow"
-        Action = ["dynamodb:Query"]
+        Action = [
+          "dynamodb:Query",
+          "dynamodb:Scan"
+        ]
         Resource = [
           aws_dynamodb_table.catalog.arn,
           "${aws_dynamodb_table.catalog.arn}/index/GSI1"
@@ -217,7 +220,6 @@ resource "aws_apigatewayv2_api" "catalog" {
   protocol_type = "HTTP"
 }
 
-
 resource "aws_apigatewayv2_integration" "query_scenes" {
   api_id                 = aws_apigatewayv2_api.catalog.id
   integration_type       = "AWS_PROXY"
@@ -228,6 +230,12 @@ resource "aws_apigatewayv2_integration" "query_scenes" {
 resource "aws_apigatewayv2_route" "get_scenes_by_log" {
   api_id    = aws_apigatewayv2_api.catalog.id
   route_key = "GET /logs/{log_token}/scenes"
+  target    = "integrations/${aws_apigatewayv2_integration.query_scenes.id}"
+}
+
+resource "aws_apigatewayv2_route" "list_scenes" {
+  api_id    = aws_apigatewayv2_api.catalog.id
+  route_key = "GET /scenes"
   target    = "integrations/${aws_apigatewayv2_integration.query_scenes.id}"
 }
 
