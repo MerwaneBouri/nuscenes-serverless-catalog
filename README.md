@@ -52,7 +52,7 @@ flowchart LR
 3. **Viewer (`viewer/index.html`):** Fetches `./config.json` for `apiBaseUrl`, calls `GET /scenes`, and renders each `<img>` directly from S3.
 
 > *Note:* `first_sample_token` corresponds to the opening frame ($t = 0\text{ s}$) of a scene, whereas `description` summarizes the full ~20s clip across all cameras. A thumbnail may therefore look calm compared to the scene description.
-
+![nuScenes Catalog Viewer with CAM_FRONT thumbnails](docs/viewer-preview.png)
 ## Access Patterns
 
 Designed query-first before defining DynamoDB keys:
