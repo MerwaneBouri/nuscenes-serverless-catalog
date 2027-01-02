@@ -6,7 +6,17 @@ from boto3.dynamodb.conditions import Attr, Key
 
 dynamodb = boto3.resource("dynamodb")
 table = dynamodb.Table(os.environ["TABLE_NAME"])
+s3_client = boto3.client("s3")
+MEDIA_BUCKET = os.environ.get("MEDIA_BUCKET", "")
 
+def _presign_cam_front(key: str | None) -> str | None:
+    if not key or not MEDIA_BUCKET:
+        return None
+    return s3_client.generate_presigned_url(
+        "get_object",
+        Params={"Bucket": MEDIA_BUCKET, "Key": key},
+        ExpiresIn=300,
+    )
 
 def _encode_cursor(key):
     if not key:
@@ -59,12 +69,12 @@ def lambda_handler(event, context):
         pk = str(item.get("PK", ""))
         gsi1pk = str(item.get("GSI1PK", ""))
         scenes.append(
-            {
+{
                 "scene_token": pk.removeprefix("SCENE#"),
                 "name": item.get("name"),
                 "log_token": gsi1pk.removeprefix("LOG#") if gsi1pk.startswith("LOG#") else None,
                 "description": item.get("description"),
-                "first_cam_front_url": None,
+                "first_cam_front_url": _presign_cam_front(item.get("first_cam_front_key")),
             }
         )
 

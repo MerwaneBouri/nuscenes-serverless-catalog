@@ -75,15 +75,19 @@ resource "aws_iam_role_policy" "ingest_lambda" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
-        Action   = ["s3:GetObject"]
-        Resource = "${aws_s3_bucket.metadata.arn}/v1.0-mini/*"
+        Effect = "Allow"
+        Action = ["s3:GetObject"]
+        Resource = [
+          "${aws_s3_bucket.metadata.arn}/v1.0-mini/*",
+          "${aws_s3_bucket.metadata.arn}/media/v1.0-mini/*"
+        ]
       },
       {
         Effect = "Allow"
         Action = [
           "dynamodb:PutItem",
-          "dynamodb:BatchWriteItem"
+          "dynamodb:BatchWriteItem",
+          "dynamodb:UpdateItem"
         ]
         Resource = aws_dynamodb_table.catalog.arn
       },
@@ -107,6 +111,8 @@ resource "aws_lambda_function" "ingest" {
   runtime          = "python3.12"
   filename         = data.archive_file.ingest_zip.output_path
   source_code_hash = data.archive_file.ingest_zip.output_base64sha256
+  timeout          = 30
+  memory_size      = 512
 
   environment {
     variables = {
@@ -186,6 +192,11 @@ resource "aws_iam_role_policy" "query_lambda" {
         ]
       },
       {
+        Effect   = "Allow"
+        Action   = ["s3:GetObject"]
+        Resource = "${aws_s3_bucket.metadata.arn}/media/v1.0-mini/*"
+      },
+      {
         Effect = "Allow"
         Action = [
           "logs:CreateLogGroup",
@@ -209,7 +220,8 @@ resource "aws_lambda_function" "query" {
 
   environment {
     variables = {
-      TABLE_NAME = aws_dynamodb_table.catalog.name
+      TABLE_NAME   = aws_dynamodb_table.catalog.name
+      MEDIA_BUCKET = aws_s3_bucket.metadata.id
     }
   }
 }
@@ -218,6 +230,13 @@ resource "aws_lambda_function" "query" {
 resource "aws_apigatewayv2_api" "catalog" {
   name          = "${var.project_name}-http-api"
   protocol_type = "HTTP"
+
+  cors_configuration {
+    allow_origins = ["http://localhost:5500", "http://127.0.0.1:5500"]
+    allow_methods = ["GET", "OPTIONS"]
+    allow_headers = ["content-type"]
+    max_age       = 3600
+  }
 }
 
 resource "aws_apigatewayv2_integration" "query_scenes" {
